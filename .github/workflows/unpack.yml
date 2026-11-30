@@ -1,9 +1,6 @@
 name: unpack
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'qm-src.zip'
 permissions:
   contents: write
 jobs:
@@ -13,8 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unpack source
         run: |
-          unzip -q -o qm-src.zip
-          rm -f qm-src.zip
+          cat parts/p*.txt | tr -d "\n" | base64 -d > /tmp/src.zip
+          rm -rf parts
+          unzip -q -o /tmp/src.zip
           rm -f .github/workflows/unpack.yml
       - name: Commit
         run: |
