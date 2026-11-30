@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+body { @apply bg-brand-50 text-brand-950 dark:bg-brand-950 dark:text-brand-50; }
+.card { @apply bg-white dark:bg-brand-900 rounded-2xl shadow-sm border border-brand-100 dark:border-brand-800; }
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 font-bold transition disabled:opacity-50; }
+.btn-primary { @apply btn bg-brand-800 text-white hover:bg-brand-700 dark:bg-gold dark:text-brand-950 dark:hover:bg-gold-light; }
+.btn-gold { @apply btn bg-gold text-brand-950 hover:bg-gold-light; }
+.btn-ghost { @apply btn border border-brand-200 dark:border-brand-700 hover:bg-brand-100 dark:hover:bg-brand-800; }
+.input { @apply w-full rounded-xl border border-brand-200 dark:border-brand-700 bg-white dark:bg-brand-900 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gold; }
+.label { @apply block mb-1 text-sm font-bold text-brand-700 dark:text-brand-200; }
+.badge { @apply inline-block rounded-full px-2 py-0.5 text-xs font-bold; }
