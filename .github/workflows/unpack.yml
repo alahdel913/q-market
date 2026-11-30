@@ -1,0 +1,25 @@
+name: unpack
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'qm-src.zip'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source
+        run: |
+          unzip -q -o qm-src.zip
+          rm -f qm-src.zip
+          rm -f .github/workflows/unpack.yml
+      - name: Commit
+        run: |
+          git config user.name "Mohammed Al-Ahdal"
+          git config user.email "alahdel913@users.noreply.github.com"
+          git add -A
+          git commit -m "Initial commit: Q Market source"
+          git push
