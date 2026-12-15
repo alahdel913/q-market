@@ -6,6 +6,7 @@ using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Hubs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
@@ -16,19 +17,33 @@ public class OffersController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IHubContext<NotificationHub> _hub;
     private readonly IWebHostEnvironment _env;
+    private readonly QMarket.Api.Services.UserAccessService _access;
 
-    public OffersController(AppDbContext db, IHubContext<NotificationHub> hub, IWebHostEnvironment env)
+    public OffersController(AppDbContext db, IHubContext<NotificationHub> hub, IWebHostEnvironment env, QMarket.Api.Services.UserAccessService access)
     {
         _db = db;
         _hub = hub;
         _env = env;
+        _access = access;
     }
 
     // GET: api/offers — العروض السارية (عام للموقع والتطبيق)
+    // all=true (يشمل الموقوفة) لمن يملك صلاحية إدارة العروض فقط
     [HttpGet]
     [AllowAnonymous]
     public async Task<ActionResult<List<OfferDto>>> GetOffers([FromQuery] bool all = false)
     {
+        if (all)
+        {
+            var idClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var allowed = false;
+            if (int.TryParse(idClaim, out var uid))
+            {
+                var a = await _access.GetAsync(uid);
+                allowed = a.IsActive && (a.Role == "Admin" || a.Permissions.Contains(QMarket.Api.Services.Permissions.OffersManage));
+            }
+            if (!allowed) return StatusCode(403, new ApiError("لا تملك صلاحية عرض كل العروض"));
+        }
         var today = DateTime.UtcNow.Date;
         var query = _db.Offers.Include(o => o.Product).AsQueryable();
         if (!all)
@@ -40,7 +55,8 @@ public class OffersController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.OffersManage)]
     public async Task<ActionResult<OfferDto>> CreateOffer(OfferRequest req)
     {
         var product = await _db.Products.FindAsync(req.ProductId);
@@ -79,7 +95,8 @@ public class OffersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.OffersManage)]
     public async Task<ActionResult<OfferDto>> UpdateOffer(int id, OfferRequest req)
     {
         var offer = await _db.Offers.Include(o => o.Product).FirstOrDefaultAsync(o => o.Id == id);
@@ -97,7 +114,8 @@ public class OffersController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.OffersManage)]
     public async Task<IActionResult> DeleteOffer(int id)
     {
         var offer = await _db.Offers.FindAsync(id);
@@ -110,7 +128,8 @@ public class OffersController : ControllerBase
 
     // POST: api/offers/{id}/image — صورة العرض
     [HttpPost("{id:int}/image")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.OffersManage)]
     [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> UploadOfferImage(int id, IFormFile file)
     {

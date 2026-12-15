@@ -19,7 +19,8 @@ public class JwtTokenService
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.MobilePhone, user.Phone),
-            new(ClaimTypes.Role, user.Role.Name)
+            new(ClaimTypes.Role, user.Role.Name),
+            new("secver", user.SecurityVersion.ToString())
         };
         if (customerId.HasValue)
             claims.Add(new Claim("CustomerId", customerId.Value.ToString()));

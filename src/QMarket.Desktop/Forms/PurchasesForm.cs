@@ -18,7 +18,7 @@ public class PurchasesForm : Form
 
         Controls.Add(Theme.HeaderPanel("المشتريات والموردون", Width));
 
-        _tabs = new TabControl { Dock = DockStyle.Fill, Font = Theme.BodyFont, RightToLeftLayout = true };
+        _tabs = new TabControl { Dock = DockStyle.Fill, Font = Theme.BodyFont, RightToLeftLayout = false };
         _tabs.TabPages.Add("فواتير الشراء");
         _tabs.TabPages.Add("الموردون");
 

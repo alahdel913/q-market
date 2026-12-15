@@ -1,0 +1,36 @@
+# Q Market - API + SQL Server (إنتاج)
+# قبل التشغيل: عيّن الأسرار عبر متغيرات البيئة أو ملف .env
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_SA_PASSWORD:?Set DB_SA_PASSWORD in .env}
+    ports:
+      - "1433:1433"
+    volumes:
+      - qmarket-db:/var/opt/mssql
+      - ./sql:/sql:ro
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Server=db;Database=GroceryDB;User Id=sa;Password=${DB_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true
+      Database__Provider: SqlServer
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env - سر فريد طويل}
+      Seed__Admin__Phone: ${ADMIN_PHONE:?Set ADMIN_PHONE in .env}
+      Seed__Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+    ports:
+      - "8080:8080"
+
+volumes:
+  qmarket-db:

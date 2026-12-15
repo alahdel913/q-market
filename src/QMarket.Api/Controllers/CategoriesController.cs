@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
@@ -27,7 +28,8 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsView)]
     public async Task<ActionResult<List<CategoryDto>>> GetAllIncludingInactive()
     {
         return await _db.Categories
@@ -37,7 +39,8 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CategoriesManage)]
     public async Task<ActionResult<CategoryDto>> Create(CategoryRequest req)
     {
         var cat = new Category { Name = req.Name.Trim(), IsActive = req.IsActive, CreatedAt = DateTime.UtcNow };
@@ -47,7 +50,8 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CategoriesManage)]
     public async Task<ActionResult<CategoryDto>> Update(int id, CategoryRequest req)
     {
         var cat = await _db.Categories.FindAsync(id);

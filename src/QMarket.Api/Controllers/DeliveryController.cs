@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 using QMarket.Api.Services;
 
 namespace QMarket.Api.Controllers;
@@ -51,11 +52,20 @@ public class DeliveryController : ControllerBase
 
     // POST: api/delivery/{id}/location — الموصل يرسل موقعه الحالي
     [HttpPost("{id:long}/location")]
-    [Authorize(Roles = "Delivery,Admin")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.DeliveryManage)]
     public async Task<IActionResult> AddLocationPoint(long id, LocationUpdateRequest req)
     {
         var delivery = await _db.Deliveries.FindAsync(id);
         if (delivery is null) return NotFound(new ApiError("التوصيل غير موجود"));
+
+        // الموصل يحدّث موقع توصيلة مُسندة إليه فقط
+        if (!User.IsInRole("Admin"))
+        {
+            var uidClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(uidClaim, out var uid) || delivery.DeliveryUserId != uid)
+                return StatusCode(403, new ApiError("هذه التوصيلة غير مُسندة إليك"));
+        }
 
         _db.DeliveryTracking.Add(new DeliveryTrackingPoint
         {

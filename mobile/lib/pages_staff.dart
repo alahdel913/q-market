@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'theme.dart';
 import 'pages_login.dart';
@@ -78,6 +79,56 @@ class _OrdersTabStaffState extends State<OrdersTabStaff> {
     catch (e) { if (mounted) showErr(context, e); }
   }
 
+  // عرض صورة الإشعار (محمية بالتوكن) داخل التطبيق
+  Future<void> showReceipt(Map<String, dynamic> o) async {
+    try {
+      final bytes = await Api.download("/api/orders/${o["id"]}/receipt/image");
+      if (!mounted) return;
+      await showDialog(context: context, builder: (ctx) => Dialog(child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text("إشعار الطلب #${o["id"]} — ${o["customerName"]} — ${fmtPrice(o["total"])}",
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Flexible(child: InteractiveViewer(child: Image.memory(bytes))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("إغلاق")),
+        ]))));
+    } catch (e) { if (mounted) showErr(context, e); }
+  }
+
+  // تأكيد استلام التحويل بعد مراجعة الإشعار (يتطلب صلاحية payments.verify)
+  Future<void> confirmPayment(Map<String, dynamic> o) async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text("تأكيد استلام المبلغ"),
+      content: Text("تأكيد استلام ${fmtPrice(o["total"])} للطلب #${o["id"]} من ${o["customerName"]}؟\n\nتأكد فعلياً من وصول المبلغ إلى الحساب قبل التأكيد."),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("إلغاء")),
+        ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text("تأكيد الاستلام")),
+      ]));
+    if (ok != true) return;
+    try {
+      await Api.call("/api/orders/${o["id"]}/payment-status", method: "PUT", body: {"paymentStatus": "Verified"});
+      if (mounted) showOk(context, "سُجّل الدفع ✓");
+      load();
+    } catch (e) { if (mounted) showErr(context, e); }
+  }
+
+  Future<void> rejectPayment(Map<String, dynamic> o) async {
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text("رفض الإشعار"),
+      content: TextField(controller: note, decoration: const InputDecoration(labelText: "سبب الرفض (يظهر للزبون)")),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("إلغاء")),
+        ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text("رفض")),
+      ]));
+    if (ok != true || note.text.trim().isEmpty) return;
+    try {
+      await Api.call("/api/orders/${o["id"]}/payment-status", method: "PUT",
+        body: {"paymentStatus": "Rejected", "note": note.text.trim()});
+      load();
+    } catch (e) { if (mounted) showErr(context, e); }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(children: [
@@ -106,6 +157,24 @@ class _OrdersTabStaffState extends State<OrdersTabStaff> {
                   items: orderStatuses.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
                   onChanged: (v) { if (v != null) setStatus(o["id"], v); }),
               ]),
+              // مراجعة إشعار التحويل — لمن يملك صلاحية تأكيد الدفع فقط
+              if (o["paymentStatus"] == "PendingVerification" && Api.has("payments.verify"))
+                Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 8, runSpacing: 4, children: [
+                  if (o["receiptImagePath"] != null)
+                    OutlinedButton.icon(icon: const Icon(Icons.receipt_long, size: 18),
+                      label: const Text("عرض الإشعار"), onPressed: () => showReceipt(o)),
+                  ElevatedButton.icon(icon: const Icon(Icons.check_circle, size: 18),
+                    label: const Text("تأكيد الاستلام"), onPressed: () => confirmPayment(o)),
+                  OutlinedButton.icon(icon: const Icon(Icons.cancel, size: 18, color: Colors.red),
+                    label: const Text("رفض", style: TextStyle(color: Colors.red)),
+                    onPressed: () => rejectPayment(o)),
+                ])),
+              if (o["paymentStatus"] == "Verified")
+                const Padding(padding: EdgeInsets.only(top: 4),
+                  child: Text("مدفوع ✓", style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12))),
+              if (o["paymentStatus"] == "Rejected")
+                const Padding(padding: EdgeInsets.only(top: 4),
+                  child: Text("إشعار مرفوض ✗", style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12))),
             ])))),
         ]))),
     ]);
@@ -377,6 +446,23 @@ class _DeliveryHomeState extends State<DeliveryHome> {
     try { await Api.call("/api/orders/$id/status", method: "PUT", body: {"status": status}); load(); }
     catch (e) { if (mounted) showErr(context, e); }
   }
+  // المندوب يؤكد استلام الكاش من الزبون (يتطلب صلاحية تأكيد الدفع من المدير)
+  Future<void> collectCash(int id) async {
+    try {
+      await Api.call("/api/orders/$id/payment-status", method: "PUT", body: {"paymentStatus": "CollectedByCourier"});
+      if (mounted) showOk(context, "سُجّل استلام المبلغ ✓");
+      load();
+    } catch (e) { if (mounted) showErr(context, e); }
+  }
+  Future<void> callCustomer(String phone) async {
+    final uri = Uri.parse("tel:$phone");
+    try { await launchUrl(uri); } catch (_) { if (mounted) showErr(context, "تعذر فتح الاتصال"); }
+  }
+  Future<void> openMap(double lat, double lng) async {
+    final uri = Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lng");
+    try { await launchUrl(uri, mode: LaunchMode.externalApplication); }
+    catch (_) { if (mounted) showErr(context, "تعذر فتح الخرائط"); }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -399,8 +485,17 @@ class _DeliveryHomeState extends State<DeliveryHome> {
                 Text("#${o["id"]} — ${o["customerName"]}", style: const TextStyle(fontWeight: FontWeight.w900)),
                 Chip(label: Text(orderStatuses[o["status"]] ?? o["status"], style: const TextStyle(fontSize: 12))),
               ]),
-              Text("📞 ${o["customerPhone"]}", textDirection: TextDirection.ltr),
-              if (o["address"] != null) Text("📍 ${o["address"]}"),
+              Row(children: [
+                Expanded(child: Text("هاتف الزبون: ${o["customerPhone"]}", textDirection: TextDirection.ltr)),
+                IconButton(icon: const Icon(Icons.call, color: Colors.green), tooltip: "اتصال بالزبون",
+                  onPressed: () => callCustomer("${o["customerPhone"]}")),
+              ]),
+              if (o["address"] != null) Text("العنوان: ${o["address"]}"),
+              if (o["latitude"] != null && o["longitude"] != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.location_pin, size: 18, color: Colors.red),
+                  label: const Text("فتح موقع المنزل في الخرائط"),
+                  onPressed: () => openMap((o["latitude"] as num).toDouble(), (o["longitude"] as num).toDouble())),
               Text((o["details"] as List).map((d) => "${d["productName"]} × ${d["quantity"]}").join("، ")),
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -409,6 +504,14 @@ class _DeliveryHomeState extends State<DeliveryHome> {
                   onPressed: () => setStatus(o["id"], o["status"] == "Ready" ? "OutForDelivery" : "Delivered"),
                   child: Text(o["status"] == "Ready" ? "استلمت الطلب" : "تم التوصيل")),
               ]),
+              // تحصيل الكاش: يظهر لطلبات الدفع عند الاستلام كاش غير المدفوعة
+              if (o["status"] == "OutForDelivery" && o["paymentMethod"] == "CashOnDelivery"
+                  && o["paymentChannel"] == "Cash" && o["paymentStatus"] != "Verified")
+                Padding(padding: const EdgeInsets.only(top: 6), child: SizedBox(width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.payments, color: kGold),
+                    label: const Text("استلمت المبلغ كاشاً من الزبون"),
+                    onPressed: () => collectCash(o["id"])))),
             ])))),
         ])),
     );

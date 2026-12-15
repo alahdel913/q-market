@@ -7,6 +7,16 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        Application.Run(new Forms.LoginForm());
+        Diag.Log($"App start: OS={Environment.OSVersion}, 64bit={Environment.Is64BitOperatingSystem}");
+        try
+        {
+            Application.Run(new Forms.LoginForm());
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("Application.Run failed", ex);
+            MessageBox.Show($"تعذر تشغيل التطبيق:\n{ex.Message}",
+                "كيو ماركت", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 }

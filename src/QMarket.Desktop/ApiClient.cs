@@ -11,7 +11,7 @@ public static class ApiClient
     private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
-    public static string BaseUrl { get; set; } = "http://qmarket-api.runasp.net/"; // الـ API المباشر (افتراضي)
+    public static string BaseUrl { get; set; } = "https://qmarket-api.runasp.net/"; // الـ API المباشر (افتراضي)
 
     private static string Url(string path) => BaseUrl.TrimEnd('/') + "/api/" + path.TrimStart('/');
 
@@ -76,6 +76,15 @@ public static class ApiClient
         var json = await res.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.TryGetProperty("path", out var p) ? p.GetString() : null;
+    }
+
+    /// <summary>تنزيل ملف محمي بالتوكن (مثل صورة الإشعار) إلى مسار محلي.</summary>
+    public static async Task<byte[]> GetBytesAsync(string path)
+    {
+        ApplyAuth();
+        var res = await _http.GetAsync(Url(path));
+        await EnsureOk(res);
+        return await res.Content.ReadAsByteArrayAsync();
     }
 
     private static async Task EnsureOk(HttpResponseMessage res)

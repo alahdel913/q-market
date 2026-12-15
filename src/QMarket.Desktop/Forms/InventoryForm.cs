@@ -17,7 +17,7 @@ public class InventoryForm : Form
 
         Controls.Add(Theme.HeaderPanel("إدارة المخزون والجرد", Width));
 
-        _tabs = new TabControl { Dock = DockStyle.Fill, Font = Theme.BodyFont, RightToLeftLayout = true };
+        _tabs = new TabControl { Dock = DockStyle.Fill, Font = Theme.BodyFont, RightToLeftLayout = false };
         _tabs.TabPages.Add("كل المنتجات");
         _tabs.TabPages.Add("تنبيه نقص المخزون");
         _tabs.TabPages.Add("تنبيه انتهاء الصلاحية");

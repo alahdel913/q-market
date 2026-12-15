@@ -4,11 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 
+using QMarket.Api.Security;
+
 namespace QMarket.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin,Cashier")]
+[Authorize]
+[RequirePermission(QMarket.Api.Services.Permissions.InventoryManage)]
 public class InventoryController : ControllerBase
 {
     private const decimal LowStockThreshold = 5m;

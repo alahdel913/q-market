@@ -84,13 +84,24 @@ public static class InvoicePrinter
         g.DrawLine(Pens.Gray, left, y, left + width, y);
         y += 8;
 
-        // ترويسة الجدول
+        // ترويسة الجدول — كل خلية تُقاس ثم ترسم منتهية عند حد عمودها الأيمن (يثبت الموضع على كل الطابعات)
         var headerFont = new Font("Cairo", 10, FontStyle.Bold);
         float[] colX = { left + width, left + width * 0.62f, left + width * 0.42f, left + width * 0.24f, left };
         string[] headers = { "المنتج", "السعر", "الكمية", "الإجمالي" };
+        var cellFmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Near, FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap };
+        void Cell(string text, Font f, Brush b, float rightEdge, float top)
+        {
+            // هامش أمان 3% ضد أي فرق قياس/رسم، وصغّر الخط إن كان النص أعرض من المساحة كلها (ورق 58mm)
+            var tw = g.MeasureString(text, f, int.MaxValue, cellFmt).Width;
+            if (tw > width)
+            {
+                f = new Font(f.FontFamily, Math.Max(7f, f.Size * width / tw * 0.92f), f.Style);
+                tw = g.MeasureString(text, f, int.MaxValue, cellFmt).Width;
+            }
+            g.DrawString(text, f, b, rightEdge - tw * 1.03f - 2f, top, cellFmt);
+        }
         for (int i = 0; i < headers.Length; i++)
-            g.DrawString(headers[i], headerFont, new SolidBrush(Theme.DarkGreen), colX[i], y,
-                new StringFormat { Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.DirectionRightToLeft });
+            Cell(headers[i], headerFont, new SolidBrush(Theme.DarkGreen), colX[i], y);
         y += 26;
         g.DrawLine(Pens.Gray, left, y, left + width, y);
         y += 6;
@@ -99,8 +110,7 @@ public static class InvoicePrinter
         {
             string[] cells = { d.ProductName, Theme.Money(d.UnitPrice), Theme.Money(d.Quantity), Theme.Money(d.Total) };
             for (int i = 0; i < cells.Length; i++)
-                g.DrawString(cells[i], infoFont, Brushes.Black, colX[i], y,
-                    new StringFormat { Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.DirectionRightToLeft });
+                Cell(cells[i], infoFont, Brushes.Black, colX[i], y);
             y += 22;
         }
 
@@ -112,8 +122,13 @@ public static class InvoicePrinter
         {
             var f = bold ? new Font("Cairo", 13, FontStyle.Bold) : infoFont;
             var brush = bold ? new SolidBrush(Theme.DarkGreen) : Brushes.Black;
-            g.DrawString($"{label}: {value}", f, brush, left + width, y,
-                new StringFormat { Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.DirectionRightToLeft });
+            var text = $"{label}: {value}";
+            var tw = g.MeasureString(text, f, int.MaxValue, cellFmt).Width;
+            if (tw > width) // ورق حراري ضيق: صغّر الخط حتى يسع السطر كاملاً
+            {
+                f = new Font(f.FontFamily, Math.Max(8f, f.Size * width / tw * 0.92f), f.Style);
+            }
+            Cell(text, f, brush, left + width, y);
             y += bold ? 30 : 22;
         }
 
@@ -132,6 +147,12 @@ public static class InvoicePrinter
         });
 
         y += 14;
-        g.DrawString("شكراً لتسوقكم من " + storeName, Theme.HeaderFont, new SolidBrush(Theme.Gold), left + width / 2f, y, sf);
+        // سطر الشكر: صغّر الخط إن كان أعرض من المساحة المتاحة (مهم للطابعات الحرارية الضيقة)
+        var thanksText = "شكراً لتسوقكم من " + storeName;
+        var thanksFont = Theme.HeaderFont;
+        var thanksSize = g.MeasureString(thanksText, thanksFont, new SizeF(width, 100), sf);
+        if (thanksSize.Width > width)
+            thanksFont = new Font(thanksFont.FontFamily, Math.Max(7f, thanksFont.Size * width / thanksSize.Width * 0.92f), thanksFont.Style);
+        g.DrawString(thanksText, thanksFont, new SolidBrush(Theme.Gold), new RectangleF(left, y, width, 30), sf);
     }
 }

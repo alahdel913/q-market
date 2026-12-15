@@ -36,13 +36,16 @@ class _LoginPageState extends State<LoginPage> {
     if (idToken == null) throw Exception('تعذر الحصول على رمز Google');
     final r = await Api.call("/api/auth/google", method: "POST",
         body: {"idToken": idToken}, auth: false);
-    await Api.saveSession(r["token"], r["fullName"], r["role"], r["customerId"]);
+    await Api.saveSession(r["token"], r["fullName"], r["role"], r["customerId"], r["permissions"] as List?);
     if (r["needsPhone"] == true) {
       final ok = await askPhone();
       if (!ok) return;
     }
     goHome();
   }
+
+    bool isYemeniPhone(String v) =>
+    RegExp(r"^(\+?967|0)?7[0-9]{8}$").hasMatch(v.trim());
 
   Future<bool> askPhone() async {
     final c = TextEditingController();
@@ -53,11 +56,18 @@ class _LoginPageState extends State<LoginPage> {
         title: const Text("رقم الجوال"),
         content: TextField(controller: c, keyboardType: TextInputType.phone,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: "05xxxxxxxx — للتوصيل والطلبات")),
+          decoration: const InputDecoration(hintText: "7xxxxxxxx — للتوصيل والطلبات")),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("حفظ"))],
       ),
     );
     if (ok != true) return false;
+    if (!isYemeniPhone(c.text)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("أدخل رقم جوال يمني صحيح مثل 7xxxxxxxx أو 07xxxxxxxx")));
+      }
+      return askPhone();
+    }
     await Api.call("/api/auth/me/phone", method: "PUT", body: {"phone": c.text.trim()});
     return true;
   }
@@ -96,7 +106,7 @@ class _LoginPageState extends State<LoginPage> {
           if (staff)
             TextField(controller: phone, keyboardType: TextInputType.phone,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: "رقم الجوال", hintText: "05xxxxxxxx")),
+              decoration: const InputDecoration(labelText: "رقم الجوال", hintText: "7xxxxxxxx")),
           const SizedBox(height: 12),
           if (staff)
             TextField(controller: password, obscureText: true, textDirection: TextDirection.ltr,
@@ -107,7 +117,7 @@ class _LoginPageState extends State<LoginPage> {
               if (staff) {
                 final r = await Api.call("/api/auth/login", method: "POST",
                     body: {"phone": phone.text.trim(), "password": password.text}, auth: false);
-                await Api.saveSession(r["token"], r["fullName"], r["role"], r["customerId"]);
+                await Api.saveSession(r["token"], r["fullName"], r["role"], r["customerId"], r["permissions"] as List?);
                 goHome();
               } else {
                 await signInWithGoogle();

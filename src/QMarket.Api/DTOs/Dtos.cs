@@ -16,17 +16,17 @@ public record UpdateSettingsRequest(string StoreName, string? StoreNameEn, strin
     double? StoreLatitude, double? StoreLongitude, decimal TaxRate);
 
 // ---------- الدخول ----------
-public record LoginRequest(string Phone, string Password);
-public record LoginResponse(string Token, string FullName, string Role, int UserId, int? CustomerId, bool NeedsPhone = false);
+public record LoginRequest(string? Phone, string? Username, string Password);
+public record LoginResponse(string Token, string FullName, string Role, int UserId, int? CustomerId, bool NeedsPhone = false, List<string>? Permissions = null);
 public record GoogleLoginRequest(string IdToken);
 public record SetPhoneRequest(string Phone);
 public record RequestOtpRequest(string Phone);
 public record VerifyOtpRequest(string Phone, string Code);
 
 // ---------- المستخدمون ----------
-public record UserDto(int Id, string FullName, string Phone, string Role, string RoleAr, bool IsActive);
-public record CreateUserRequest(string FullName, string Phone, string Password, string Role);
-public record UpdateUserRequest(string FullName, string Phone, string Role, string? NewPassword, bool IsActive);
+public record UserDto(int Id, string FullName, string Phone, string Username, string Role, string RoleAr, bool IsActive, List<string> Permissions);
+public record CreateUserRequest(string FullName, string Phone, string Username, string Password, string Role, List<string>? Permissions);
+public record UpdateUserRequest(string FullName, string Phone, string Username, string Role, string? NewPassword, bool IsActive, List<string>? Permissions);
 
 // ---------- الفئات ----------
 public record CategoryDto(int Id, string Name, bool IsActive, int ProductCount);
@@ -61,10 +61,12 @@ public record CreateReturnRequest(long SaleId, List<ReturnItemRequest> Items, st
 public record OrderItemRequest(int ProductId, decimal Quantity);
 public record CreateOrderRequest(Guid OrderGuid, List<OrderItemRequest> Items,
     string? Address, double? Latitude, double? Longitude, string? Notes,
-    string? PaymentMethod, string? FulfillmentType);
+    string? PaymentMethod, string? FulfillmentType,
+    string? PaymentChannel = null, int? CollectionAccountId = null);
 public record GuestOrderRequest(Guid OrderGuid, string Name, string Phone, string? Address,
     double? Latitude, double? Longitude, List<OrderItemRequest> Items,
-    string? PaymentMethod, string? FulfillmentType, string? Notes);
+    string? PaymentMethod, string? FulfillmentType, string? Notes,
+    string? PaymentChannel = null, int? CollectionAccountId = null);
 public record RateOrderRequest(int OrderStars, int CourierStars, string? Comment);
 public record UpdateOrderStatusRequest(string Status);
 
@@ -72,7 +74,10 @@ public record OrderDetailDto(int ProductId, string ProductName, decimal UnitPric
 public record OrderDto(long Id, Guid OrderGuid, int CustomerId, string CustomerName, string CustomerPhone,
     DateTime OrderDate, string Status, decimal SubTotal, decimal DeliveryPrice, decimal Total,
     string? Address, double? Latitude, double? Longitude, string? Notes, List<OrderDetailDto> Details,
-    string PaymentMethod = "CashOnDelivery", string FulfillmentType = "Delivery");
+    string PaymentMethod = "CashOnDelivery", string FulfillmentType = "Delivery",
+    string? PaymentChannel = null, int? CollectionAccountId = null,
+    string? ReceiptImagePath = null, string PaymentStatus = "Unpaid",
+    int? PaymentVerifiedByUserId = null, DateTime? PaymentVerifiedAt = null, string? PaymentNote = null);
 
 // ---------- العملاء والموردون ----------
 public record CustomerDto(int Id, string Name, string Phone, string? Address,
@@ -132,3 +137,8 @@ public record CreatePurchaseRequest(int SupplierId, List<PurchaseItemRequest> It
 public record PurchaseDetailDto(int ProductId, string ProductName, decimal UnitPrice, decimal Quantity, decimal Total);
 public record PurchaseDto(long Id, int SupplierId, string SupplierName, DateTime PurchaseDate,
     decimal Total, string PaymentMethod, string? Notes, List<PurchaseDetailDto> Details);
+
+// ---------- حسابات التحصيل (محافظ/حسابات المتجر) ----------
+public record CollectionAccountDto(int Id, string Kind, string Name, string AccountNumber, string? AccountName, bool IsActive);
+public record CollectionAccountRequest(string Kind, string Name, string AccountNumber, string? AccountName, bool IsActive);
+public record UpdatePaymentStatusRequest(string PaymentStatus, string? Note);

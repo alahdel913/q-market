@@ -4,12 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin,Cashier")]
+[Authorize]
+[RequirePermission(QMarket.Api.Services.Permissions.ReturnsManage)]
 public class ReturnsController : ControllerBase
 {
     private readonly AppDbContext _db;

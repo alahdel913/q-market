@@ -19,8 +19,13 @@ public class User
     public int Id { get; set; }
     [MaxLength(150)] public string FullName { get; set; } = "";
     [MaxLength(20)] public string Phone { get; set; } = "";
+    [MaxLength(50)] public string Username { get; set; } = "";
     [MaxLength(150)] public string? Email { get; set; }
     [MaxLength(300)] public string PasswordHash { get; set; } = "";
+    // صلاحيات مخصصة لكل موظف (مفصولة بفواصل) — يديرها المدير من تطبيق سطح المكتب
+    [MaxLength(1000)] public string Permissions { get; set; } = "";
+    // يُزاد عند تعطيل الحساب أو تغيير الدور/الصلاحيات/كلمة المرور لإسقاط الجلسات القديمة
+    public int SecurityVersion { get; set; } = 1;
     public int RoleId { get; set; }
     public Role Role { get; set; } = null!;
     public bool IsActive { get; set; } = true;

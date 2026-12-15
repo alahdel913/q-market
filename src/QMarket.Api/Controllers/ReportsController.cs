@@ -4,11 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 
+using QMarket.Api.Security;
+
 namespace QMarket.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin,Cashier")]
+[Authorize]
+[RequirePermission(QMarket.Api.Services.Permissions.ReportsView)]
 public class ReportsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -46,6 +49,7 @@ public class ReportsController : ControllerBase
 
     // GET: api/reports/purchases
     [HttpGet("purchases")]
+    [RequirePermission(QMarket.Api.Services.Permissions.ReportsProfits)]
     public async Task<ActionResult<ReportResponse>> Purchases([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
         var (f, t) = Range(from, to);
@@ -72,6 +76,7 @@ public class ReportsController : ControllerBase
 
     // GET: api/reports/profits — مجمل الربح بعد خصم ربح المرتجعات، وصافي الربح بعد المصروفات
     [HttpGet("profits")]
+    [RequirePermission(QMarket.Api.Services.Permissions.ReportsProfits)]
     public async Task<ActionResult<ProfitReport>> Profits([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
         var (f, t) = Range(from, to);

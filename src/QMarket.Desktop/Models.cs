@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace QMarket.Desktop;
 
-public record LoginResponse(string Token, string FullName, string Role, int UserId, int? CustomerId);
+public record LoginResponse(string Token, string FullName, string Role, int UserId, int? CustomerId, bool NeedsPhone = false, List<string>? Permissions = null);
 public record ApiError(string Message);
 
 public record SettingsDto(int Id, string StoreName, string? StoreNameEn, string? StorePhone,
@@ -47,12 +47,18 @@ public record PurchaseDetailDto(int ProductId, string ProductName, decimal UnitP
 public record PurchaseDto(long Id, int SupplierId, string SupplierName, DateTime PurchaseDate,
     decimal Total, string PaymentMethod, string? Notes, List<PurchaseDetailDto> Details);
 
-public record UserDto(int Id, string FullName, string Phone, string Role, string RoleAr, bool IsActive);
+public record UserDto(int Id, string FullName, string Phone, string Username, string Role, string RoleAr, bool IsActive, List<string> Permissions);
+
+public record CollectionAccountDto(int Id, string Kind, string Name, string AccountNumber, string? AccountName, bool IsActive);
 
 public record OrderDetailDto(int ProductId, string ProductName, decimal UnitPrice, decimal Quantity, decimal Total);
 public record OrderDto(long Id, Guid OrderGuid, int CustomerId, string CustomerName, string CustomerPhone,
     DateTime OrderDate, string Status, decimal SubTotal, decimal DeliveryPrice, decimal Total,
-    string? Address, double? Latitude, double? Longitude, string? Notes, List<OrderDetailDto> Details);
+    string? Address, double? Latitude, double? Longitude, string? Notes, List<OrderDetailDto> Details,
+    string PaymentMethod = "CashOnDelivery", string FulfillmentType = "Delivery",
+    string? PaymentChannel = null, int? CollectionAccountId = null,
+    string? ReceiptImagePath = null, string PaymentStatus = "Unpaid",
+    int? PaymentVerifiedByUserId = null, DateTime? PaymentVerifiedAt = null, string? PaymentNote = null);
 
 /// <summary>فاتورة محفوظة محلياً بانتظار المزامنة (وضع عدم الاتصال).</summary>
 public class PendingInvoice
@@ -61,4 +67,7 @@ public class PendingInvoice
     public string JsonPayload { get; set; } = "";
     public string CreatedAt { get; set; } = "";
     public int Synced { get; set; }
+    public string VoidedReason { get; set; } = "";
+    public string VoidedAt { get; set; } = "";
+    public string VoidedBy { get; set; } = "";
 }

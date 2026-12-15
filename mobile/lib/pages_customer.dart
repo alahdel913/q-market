@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'api.dart';
 import 'theme.dart';
 import 'pages_login.dart';
@@ -203,29 +207,120 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final address = TextEditingController();
   final notes = TextEditingController();
   String fulfillment = "Delivery";
+  String paymentMethod = "CashOnDelivery"; // Prepaid / CashOnDelivery
+  String codChannel = "Cash";              // Cash / Transfer (عند الاستلام)
+  List<dynamic> accounts = [];
+  int? accountId;
+  LatLng? pin;                             // لا يُعتمد موقع بدون تحديد العميل بنفسه
+  final mapController = MapController();
   bool busy = false;
 
+  bool get needsAccount => paymentMethod == "Prepaid" || (paymentMethod == "CashOnDelivery" && codChannel == "Transfer");
+  Map<String, dynamic>? get selectedAccount =>
+      accounts.cast<Map<String, dynamic>?>().firstWhere((a) => a?["id"] == accountId, orElse: () => null);
+
+  @override
+  void initState() {
+    super.initState();
+    // حسابات التحصيل الفعالة (محافظ/حسابات المتجر) — عامة للعرض عند الدفع
+    Api.call("/api/payments/collection-accounts", auth: false)
+      .then((list) { if (mounted && list is List) setState(() => accounts = list); })
+      .catchError((_) {});
+  }
+
+  Future<void> locateMe() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      final p = LatLng(pos.latitude, pos.longitude);
+      setState(() => pin = p);
+      mapController.move(p, 17);
+    } catch (_) { /* يحدد العميل باللمس يدويا */ }
+  }
+
   Future<void> submit() async {
+    if (fulfillment == "Delivery" && pin == null) {
+      showErr(context, "حدد موقع المنزل على الخريطة ليصلك الطلب بدون اشكاليات");
+      return;
+    }
+    if (needsAccount && accountId == null) {
+      showErr(context, "اختر المحفظة أو الحساب البنكي للتحويل");
+      return;
+    }
     setState(() => busy = true);
     try {
-      final body = {
+      final body = <String, dynamic>{
         "orderGuid": newGuid(),
         "address": address.text, "notes": notes.text,
-        "fulfillmentType": fulfillment, "paymentMethod": "CashOnDelivery",
+        "fulfillmentType": fulfillment, "paymentMethod": paymentMethod,
+        if (paymentMethod == "CashOnDelivery") "paymentChannel": codChannel,
+        if (needsAccount) "collectionAccountId": accountId,
+        if (pin != null) "latitude": pin!.latitude, if (pin != null) "longitude": pin!.longitude,
         "items": Cart.items.values.map((i) => {"productId": i["id"], "quantity": i["qty"]}).toList(),
       };
       final order = await Api.call("/api/orders", method: "POST", body: body);
       Cart.clear();
-      if (mounted) {
-        await showDialog(context: context, builder: (_) => AlertDialog(
-          title: const Text("✅ استلمنا طلبك"),
-          content: Text("طلب رقم ${order["id"]}\nالإجمالي: ${fmtPrice(order["total"])}\nالدفع عند الاستلام"),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("حسناً"))],
-        ));
-        if (mounted) Navigator.pop(context);
-      }
+      if (mounted) await showOrderDone(order);
+      if (mounted) Navigator.pop(context);
     } catch (e) { if (mounted) showErr(context, e); }
     if (mounted) setState(() => busy = false);
+  }
+
+  // نجاح الطلب: بيانات التحويل + إرفاق صورة الإشعار (إثبات للمراجعة، ليس دفعا تلقائيا)
+  Future<void> showOrderDone(Map<String, dynamic> order) async {
+    String receiptState = "";
+    String? receiptPath;
+    await showDialog(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setD) => AlertDialog(
+        title: const Text("استلمنا طلبك"),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text("طلب رقم ${order["id"]}", style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text("المنتجات: ${fmtPrice(order["subTotal"])}"),
+            if (order["fulfillmentType"] == "Delivery") Text("التوصيل: ${fmtPrice(order["deliveryPrice"])}"),
+            Text("الإجمالي: ${fmtPrice(order["total"])}", style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (order["paymentChannel"] == "Transfer" && selectedAccount != null) ...[
+              const Divider(),
+              const Text("حوّل المبلغ إلى:", style: TextStyle(fontWeight: FontWeight.bold)),
+              Text("${selectedAccount!["kind"] == "Bank" ? "حساب بنكي" : "محفظة إلكترونية"}: ${selectedAccount!["name"]}"),
+              Text("${selectedAccount!["accountNumber"]}", textDirection: TextDirection.ltr,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (selectedAccount!["accountName"] != null) Text("باسم: ${selectedAccount!["accountName"]}"),
+              const SizedBox(height: 8),
+              const Text("ثم أرفق صورة الإشعار (إثبات للمراجعة فقط، ويصبح الطلب مدفوعا بعد تأكيد الاستلام من موظفينا):",
+                style: TextStyle(fontSize: 12)),
+              const SizedBox(height: 8),
+              if (receiptState != "sent")
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.image),
+                  label: Text(receiptPath == null ? "اختيار صورة الإشعار" : "تم اختيار الصورة ✓"),
+                  onPressed: () async {
+                    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+                    if (x != null) setD(() => receiptPath = x.path);
+                  }),
+              if (receiptPath != null && receiptState != "sent")
+                ElevatedButton(
+                  onPressed: receiptState == "uploading" ? null : () async {
+                    setD(() => receiptState = "uploading");
+                    try {
+                      await Api.upload("/api/orders/${order["id"]}/receipt", receiptPath!);
+                      setD(() => receiptState = "sent");
+                    } catch (e) { setD(() => receiptState = "$e"); }
+                  },
+                  child: Text(receiptState == "uploading" ? "جاري الرفع…" : "إرسال صورة الإشعار")),
+              if (receiptState == "sent")
+                const Text("استلمنا الإشعار وسنراجعه ونؤكد الدفع ✓", style: TextStyle(color: Colors.green)),
+              if (receiptState.isNotEmpty && receiptState != "sent" && receiptState != "uploading")
+                Text(receiptState, style: const TextStyle(color: Colors.red, fontSize: 12)),
+            ] else
+              const Padding(padding: EdgeInsets.only(top: 8),
+                child: Text("الدفع كاش للمندوب عند الاستلام. سنتواصل معك على جوالك.", style: TextStyle(fontSize: 12))),
+          ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("حسناً"))],
+      )));
   }
 
   @override
@@ -244,12 +339,71 @@ class _CheckoutPageState extends State<CheckoutPage> {
           onSelectionChanged: (s) => setState(() => fulfillment = s.first),
         ),
         const SizedBox(height: 12),
-        if (fulfillment == "Delivery")
+        if (fulfillment == "Delivery") ...[
           TextField(controller: address, decoration: const InputDecoration(labelText: "العنوان")),
+          const SizedBox(height: 12),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const Expanded(child: Text("موقع المنزل على الخريطة (إجباري)", style: TextStyle(fontWeight: FontWeight.bold))),
+            TextButton.icon(onPressed: locateMe, icon: const Icon(Icons.my_location, size: 16), label: const Text("موقعي الحالي")),
+          ]),
+          SizedBox(height: 220, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: FlutterMap(
+            mapController: mapController,
+            options: MapOptions(
+              initialCenter: pin ?? const LatLng(13.5795, 44.0209), // عرض مبدئي: تعز — ليس موقعا معتمدا
+              initialZoom: 14,
+              onTap: (_, latlng) => setState(() => pin = latlng),
+            ),
+            children: [
+              TileLayer(urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+              if (pin != null) MarkerLayer(markers: [
+                Marker(point: pin!, width: 40, height: 40,
+                  child: const Icon(Icons.location_pin, color: Colors.red, size: 40)),
+              ]),
+            ],
+          ))),
+          Text(pin == null ? "المس الخريطة أو استخدم زر موقعي الحالي — لن يُعتمد أي موقع بدون تحديدك"
+              : "تم تحديد الموقع — المس مكانا آخر للتعديل",
+            style: const TextStyle(fontSize: 12)),
+        ],
         const SizedBox(height: 12),
         TextField(controller: notes, decoration: const InputDecoration(labelText: "ملاحظات (اختياري)")),
         const SizedBox(height: 12),
-        const TextField(decoration: InputDecoration(labelText: "طريقة الدفع", hintText: "الدفع عند الاستلام"), enabled: false),
+        const Text("طريقة الدفع", style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: "CashOnDelivery", label: Text("عند الاستلام")),
+            ButtonSegment(value: "Prepaid", label: Text("مقدما")),
+          ],
+          selected: {paymentMethod},
+          onSelectionChanged: (s) => setState(() => paymentMethod = s.first),
+        ),
+        if (paymentMethod == "CashOnDelivery") ...[
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: "Cash", label: Text("كاش للمندوب")),
+              ButtonSegment(value: "Transfer", label: Text("تحويل")),
+            ],
+            selected: {codChannel},
+            onSelectionChanged: (s) => setState(() => codChannel = s.first),
+          ),
+        ],
+        if (needsAccount) ...[
+          const SizedBox(height: 8),
+          if (accounts.isEmpty)
+            const Text("لا توجد محافظ أو حسابات متاحة حاليا.", style: TextStyle(fontSize: 12))
+          else
+            ...accounts.map((a) => Card(
+              color: accountId == a["id"] ? const Color(0x33C9A227) : null,
+              child: ListTile(
+                onTap: () => setState(() => accountId = a["id"]),
+                title: Text(a["name"] ?? "", style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text("${a["kind"] == "Bank" ? "حساب بنكي" : "محفظة إلكترونية"} — ${a["accountNumber"]}${a["accountName"] != null ? " — ${a["accountName"]}" : ""}"),
+                trailing: accountId == a["id"] ? const Icon(Icons.check_circle, color: kGold) : null,
+              ))),
+          const Text("بعد تأكيد الطلب أرفق صورة إشعار التحويل لنراجعها ونؤكد الدفع.", style: TextStyle(fontSize: 12)),
+        ],
         const SizedBox(height: 20),
         ElevatedButton(onPressed: busy ? null : submit,
           child: Text(busy ? "جاري إرسال الطلب…" : "تأكيد الطلب — ${fmtPrice(Cart.total)}")),

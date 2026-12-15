@@ -12,7 +12,7 @@ Q Market is a supermarket management system built for a Yemeni grocery store. It
 
 | Folder | What it is |
 |---|---|
-| `sql/` | SQL Server schema and base data (`GroceryDB.sql`, then `-Part2`, `-Part3`) |
+| `sql/` | SQL Server schema and base data (`GroceryDB.sql`, `GroceryDB-Part2.sql`, `GroceryDB-Part3.sql`, `migration-permissions-v5.sql`, then `migration-payments-v6.sql`) |
 | `src/QMarket.Api` | Central API: ASP.NET Core 8, SignalR, JWT auth, SQL Server (SQLite for development) |
 | `src/QMarket.Desktop` | Windows desktop POS: C# WinForms (.NET 8), works offline with SQLite and syncs later |
 | `web/` | Customer website: Next.js 14, Tailwind CSS |
@@ -23,7 +23,7 @@ Q Market is a supermarket management system built for a Yemeni grocery store. It
 
 - Offline-first POS: invoices are saved locally with a GUID and uploaded when the connection returns.
 - Customer orders from the website and the app, with delivery or store pickup. Delivery price uses the Haversine distance times a per-km rate.
-- Purchase price is visible only in the desktop app. Customer endpoints never return it.
+- Purchase pricing is permission-gated and is not returned by customer endpoints.
 - Audit log of every add, edit and delete.
 - Real-time updates over SignalR.
 - Passwords hashed with PBKDF2-SHA256.
@@ -44,7 +44,7 @@ Q Market is a supermarket management system built for a Yemeni grocery store. It
 
 ### Status
 
-Built and tested on a temporary SQLite database. Not yet tested here: SQL Server in production, the desktop app on a real Windows machine, and Docker images. See `README.ar.md` for the full Arabic technical notes.
+Built and tested on a temporary SQLite database. Not yet tested here: SQL Server in production, the desktop app on a real Windows machine, and Docker images. See `README.ar.md` for the Arabic technical notes and `UPDATES.md` for the latest project changes.
 
 ---
 

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using QMarket.Api.Models;
 using QMarket.Api.Services;
@@ -53,8 +54,10 @@ public static class DbSeeder
                 {
                     FullName = "مدير النظام",
                     Phone = "0500000000",
+                    Username = "admin",
                     PasswordHash = PasswordHasher.Hash("Admin@123"),
                     RoleId = adminRoleId,
+                    Permissions = QMarket.Api.Services.Permissions.DefaultsForRole("Admin"),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 });
@@ -66,8 +69,10 @@ public static class DbSeeder
                 {
                     FullName = "مدير النظام",
                     Phone = prodPhone.Trim(),
+                    Username = (config["Seed:Admin:Username"] ?? "admin").Trim(),
                     PasswordHash = PasswordHasher.Hash(prodPassword),
                     RoleId = adminRoleId,
+                    Permissions = QMarket.Api.Services.Permissions.DefaultsForRole("Admin"),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 });
@@ -78,6 +83,17 @@ public static class DbSeeder
                 Console.WriteLine("[DbSeeder] تحذير: لا يوجد حساب مدير. عيّن Seed__Admin__Phone و Seed__Admin__Password كمتغيرات بيئة لإنشاء المدير الأول.");
             }
         }
+
+        // ترقية المستخدمين القائمين: صلاحيات قالب الدور عند غيابها، واسم مستخدم من الجوال عند غيابه
+        var legacy = db.Users.Include(u => u.Role).Where(u => u.Permissions == "" || u.Username == "").ToList();
+        foreach (var u in legacy)
+        {
+            if (u.Permissions == "")
+                u.Permissions = QMarket.Api.Services.Permissions.DefaultsForRole(u.Role.Name);
+            if (u.Username == "" && u.Role.Name != "Customer")
+                u.Username = "u" + u.Id.ToString();
+        }
+        if (legacy.Count() > 0) db.SaveChanges();
 
         if (!db.Customers.Any(c => c.Phone == "0000000000"))
         {

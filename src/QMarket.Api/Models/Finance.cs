@@ -43,3 +43,15 @@ public class Debt
     public decimal CreditAmount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+[Table("CollectionAccounts")]
+public class CollectionAccount
+{
+    public int Id { get; set; }
+    [MaxLength(20)] public string Kind { get; set; } = "Wallet"; // Wallet / Bank
+    [MaxLength(100)] public string Name { get; set; } = "";       // مثل: محفظة جيب، بنك الكريمي
+    [MaxLength(100)] public string AccountNumber { get; set; } = "";
+    [MaxLength(100)] public string? AccountName { get; set; }     // اسم صاحب الحساب/المحفظة
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+}

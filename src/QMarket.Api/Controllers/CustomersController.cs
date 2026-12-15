@@ -1,9 +1,11 @@
+using QMarket.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
@@ -16,7 +18,8 @@ public class CustomersController : ControllerBase
     public CustomersController(AppDbContext db) => _db = db;
 
     [HttpGet]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CustomersManage)]
     public async Task<ActionResult<List<CustomerDto>>> GetAll([FromQuery] string? q)
     {
         var query = _db.Customers.AsQueryable();
@@ -29,14 +32,18 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CustomersManage)]
     public async Task<ActionResult<CustomerDto>> AddCustomer(CustomerRequest req)
     {
-        if (await _db.Customers.AnyAsync(c => c.Phone == req.Phone))
+        var newPhone = PhoneRules.NormalizeToLocal(req.Phone);
+        if (newPhone is null) return BadRequest(new ApiError(PhoneRules.InvalidMessage));
+        var createCandidates = PhoneRules.Candidates(newPhone);
+        if (await _db.Customers.AnyAsync(c => createCandidates.Contains(c.Phone)))
             return Conflict(new ApiError("رقم الجوال مسجل لعميل آخر"));
         var c = new Customer
         {
-            Name = req.Name.Trim(), Phone = req.Phone.Trim(), Address = req.Address,
+            Name = req.Name.Trim(), Phone = newPhone, Address = req.Address,
             Latitude = req.Latitude, Longitude = req.Longitude,
             IsActive = req.IsActive, CreatedAt = DateTime.UtcNow
         };
@@ -46,14 +53,18 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CustomersManage)]
     public async Task<ActionResult<CustomerDto>> UpdateCustomer(int id, CustomerRequest req)
     {
         var c = await _db.Customers.FindAsync(id);
         if (c is null) return NotFound(new ApiError("العميل غير موجود"));
-        if (await _db.Customers.AnyAsync(x => x.Phone == req.Phone && x.Id != id))
+        var editPhone = PhoneRules.NormalizeToLocal(req.Phone);
+        if (editPhone is null) return BadRequest(new ApiError(PhoneRules.InvalidMessage));
+        var editCandidates = PhoneRules.Candidates(editPhone);
+        if (await _db.Customers.AnyAsync(x => editCandidates.Contains(x.Phone) && x.Id != id))
             return Conflict(new ApiError("رقم الجوال مسجل لعميل آخر"));
-        c.Name = req.Name.Trim(); c.Phone = req.Phone.Trim(); c.Address = req.Address;
+        c.Name = req.Name.Trim(); c.Phone = editPhone; c.Address = req.Address;
         c.Latitude = req.Latitude; c.Longitude = req.Longitude; c.IsActive = req.IsActive;
         await _db.SaveChangesAsync();
         var balances = await GetBalances("Customer");
@@ -104,7 +115,8 @@ public class CustomersController : ControllerBase
 
     // GET: api/customers/{id}/statement — كشف حساب: الحركات + الإجماليات + المتبقي
     [HttpGet("{id:int}/statement")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CustomersManage)]
     public async Task<ActionResult<StatementResponse>> GetStatement(int id)
     {
         var c = await _db.Customers.FindAsync(id);
@@ -136,7 +148,8 @@ public class CustomersController : ControllerBase
 
     // POST: api/customers/{id}/pay — سداد دفعة من العميل
     [HttpPost("{id:int}/pay")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.CustomersPay)]
     public async Task<IActionResult> PayDebt(int id, PayDebtRequest req)
     {
         var c = await _db.Customers.FindAsync(id);

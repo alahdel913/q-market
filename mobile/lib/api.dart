@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
@@ -5,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// عميل الـ API المركزي — التطبيق لا يتصل بقاعدة البيانات إطلاقاً
 class Api {
-  static String baseUrl = "http://qmarket-api.runasp.net"; // الـ API المباشر (افتراضي)
+  static String baseUrl = "https://qmarket-api.runasp.net"; // الـ API المباشر (افتراضي)
   static String? token;
   static String? fullName;
   static String? role;
@@ -14,6 +15,7 @@ class Api {
 
   static Future<void> load() async {
     final p = await SharedPreferences.getInstance();
+    permissions = (p.getStringList("permissions") ?? const []).toSet();
     // عنوان الـ API ثابت على الخادم المباشر — لا يُقرأ أي عنوان محفوظ
     token = p.getString("token");
     fullName = p.getString("fullName");
@@ -21,14 +23,21 @@ class Api {
     customerId = p.getInt("customerId");
   }
 
-  static Future<void> saveSession(String t, String name, String r, int? cid) async {
+  static Set<String> permissions = {};
+
+  static Future<void> saveSession(String t, String name, String r, int? cid, [List<dynamic>? perms]) async {
     final p = await SharedPreferences.getInstance();
     token = t; fullName = name; role = r; customerId = cid;
+    permissions = (perms ?? const []).whereType<String>().toSet();
     await p.setString("token", t);
     await p.setString("fullName", name);
     await p.setString("role", r);
     if (cid != null) await p.setInt("customerId", cid);
+    await p.setStringList("permissions", permissions.toList());
   }
+
+  /// المدير يملك كل شيء؛ غيره حسب منح المدير له (الخادم يفرض أيضاً)
+  static bool has(String permission) => role == "Admin" || permissions.contains(permission);
 
   // العنوان ثابت ولا يتغير من الواجهة
   static Future<void> setBaseUrl(String url) async {}
@@ -45,6 +54,28 @@ class Api {
     token = null; fullName = null; role = null; customerId = null;
     await p.remove("token"); await p.remove("fullName");
     await p.remove("role"); await p.remove("customerId");
+  }
+
+  /// تنزيل ملف محمي بالتوكن (صورة إشعار) كبايتات لعرضها داخل التطبيق
+  static Future<Uint8List> download(String path) async {
+    final uri = Uri.parse("$baseUrl$path");
+    final res = await http.get(uri, headers: token != null ? {"Authorization": "Bearer $token"} : {});
+    if (res.statusCode >= 400) throw Exception("خطأ ${res.statusCode}");
+    return res.bodyBytes;
+  }
+
+  // رفع ملف (صورة إشعار تحويل) بنفس جلسة الدخول
+  static Future<dynamic> upload(String path, String filePath) async {
+    final uri = Uri.parse("$baseUrl$path");
+    final req = http.MultipartRequest("POST", uri);
+    if (token != null) req.headers["Authorization"] = "Bearer $token";
+    req.files.add(await http.MultipartFile.fromPath("file", filePath));
+    final res = await http.Response.fromStream(await req.send());
+    final data = res.body.isEmpty ? null : jsonDecode(res.body);
+    if (res.statusCode >= 400) {
+      throw Exception(data is Map && data["message"] != null ? data["message"] : "خطأ ${res.statusCode}");
+    }
+    return data;
   }
 
   static Future<dynamic> call(String path,

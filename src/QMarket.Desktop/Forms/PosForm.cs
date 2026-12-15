@@ -122,6 +122,8 @@ public class PosForm : Form
 
         totalsPanel.Controls.Add(Theme.MakeLabel("الخصم", true), 1, 1);
         _discount = new NumericUpDown { Dock = DockStyle.Fill, Maximum = 1_000_000, Font = Theme.BodyFont, TextAlign = HorizontalAlignment.Center };
+        // الخصم يتطلب صلاحية pos.discount من المدير (الخادم يرفض أيضاً)
+        if (!Session.Has("pos.discount")) { _discount.Enabled = false; _discount.Value = 0; }
         _discount.ValueChanged += (_, _) => Recalc();
         totalsPanel.Controls.Add(_discount, 0, 1);
 

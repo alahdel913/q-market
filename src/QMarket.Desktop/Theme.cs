@@ -20,7 +20,9 @@ public static class Theme
     public static void Apply(Form form)
     {
         form.RightToLeft = RightToLeft.Yes;
-        form.RightToLeftLayout = true;
+        // لا نفعّل RightToLeftLayout (الانعكاس/WS_EX_LAYOUTRTL): معروف بأعطال رسم العناصر الأصلية
+        // (TextBox/Button) على بعض تعاريف ويندوز 10 وإعدادات DPI، فتظهر التسميات فقط ولا تُرسم الحقول.
+        form.RightToLeftLayout = false;
         form.BackColor = White;
         form.Font = BodyFont;
         form.ForeColor = TextDark;
@@ -101,14 +103,16 @@ public static class Theme
 
     public static TextBox MakeInput(string placeholder = "", int width = 240)
     {
-        return new TextBox
+        var t = new TextBox
         {
             Font = BodyFont,
             Width = width,
-            PlaceholderText = placeholder,
             RightToLeft = RightToLeft.Yes,
             BorderStyle = BorderStyle.FixedSingle
         };
+        // لا نرسل EM_SETCUEBANNER إلا عند وجود نص فعلي (توافق أعلى مع ويندوز القديم)
+        if (!string.IsNullOrEmpty(placeholder)) t.PlaceholderText = placeholder;
+        return t;
     }
 
     public static Label MakeLabel(string text, bool bold = false)

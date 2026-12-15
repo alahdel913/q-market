@@ -158,14 +158,18 @@ public class ReportsForm : Form
             y += 44;
             g.DrawString($"من {_from.Value:yyyy-MM-dd} إلى {_to.Value:yyyy-MM-dd}", Theme.BodyFont, Brushes.Black, e.MarginBounds.Left + e.MarginBounds.Width / 2f, y, sf);
             y += 34;
-            var sfR = new StringFormat { Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.DirectionRightToLeft };
-            g.DrawString(string.Join("  |  ", _grid.Columns.Cast<DataGridViewColumn>().Select(c => c.HeaderText)), Theme.HeaderFont, Brushes.Black, e.MarginBounds.Right, y, sfR);
+            var sfR = new StringFormat { Alignment = StringAlignment.Near, FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap };
+            void Line(string text, Font f)
+            {
+                var tw = g.MeasureString(text, f, int.MaxValue, sfR).Width;
+                g.DrawString(text, f, Brushes.Black, e.MarginBounds.Right - tw * 1.03f - 2f, y, sfR);
+            }
+            Line(string.Join("  |  ", _grid.Columns.Cast<DataGridViewColumn>().Select(c => c.HeaderText)), Theme.HeaderFont);
             y += 30;
             foreach (DataGridViewRow row in _grid.Rows)
             {
                 if (y > e.MarginBounds.Bottom - 80) { e.HasMorePages = true; return; }
-                g.DrawString(string.Join("  |  ", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString())),
-                    Theme.BodyFont, Brushes.Black, e.MarginBounds.Right, y, sfR);
+                Line(string.Join("  |  ", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString())), Theme.BodyFont);
                 y += 26;
             }
             y += 12;

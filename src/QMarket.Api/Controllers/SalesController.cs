@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
@@ -12,18 +13,38 @@ namespace QMarket.Api.Controllers;
 public class SalesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly QMarket.Api.Services.UserAccessService _access;
 
-    public SalesController(AppDbContext db) => _db = db;
+    public SalesController(AppDbContext db, QMarket.Api.Services.UserAccessService access)
+    {
+        _db = db;
+        _access = access;
+    }
 
     // POST: api/sales — إنشاء فاتورة (يدعم المزامنة دون اتصال عبر InvoiceGuid - عملية غير قابلة للتكرار)
     [HttpPost]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.PosSell)]
     public async Task<ActionResult<SaleDto>> CreateSale(CreateSaleRequest req)
     {
         if (req.InvoiceGuid == Guid.Empty)
             return BadRequest(new ApiError("معرّف الفاتورة الفريد مطلوب"));
         if (req.Items.Count == 0)
             return BadRequest(new ApiError("الفاتورة بدون منتجات"));
+
+        // الخصم يحتاج صلاحية pos.discount يمنحها المدير
+        if (req.Discount > 0)
+        {
+            var idClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var allowed = false;
+            if (int.TryParse(idClaim, out var uid))
+            {
+                var a = await _access.GetAsync(uid);
+                allowed = a.Role == "Admin" || a.Permissions.Contains(QMarket.Api.Services.Permissions.PosDiscount);
+            }
+            if (!allowed)
+                return StatusCode(403, new ApiError("الخصم يحتاج صلاحية يمنحها المدير"));
+        }
 
         // منع التكرار: نفس المعرف يرجع الفاتورة الأصلية
         var existing = await _db.Sales.Include(s => s.Details).Include(s => s.Customer).Include(s => s.Cashier)
@@ -121,7 +142,8 @@ public class SalesController : ControllerBase
 
     // GET: api/sales?from=&to=
     [HttpGet]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ReportsView)]
     public async Task<ActionResult<List<SaleDto>>> GetSales([FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int take = 200)
     {
         take = Math.Clamp(take, 1, 1000);
@@ -133,7 +155,8 @@ public class SalesController : ControllerBase
     }
 
     [HttpGet("{id:long}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ReportsView)]
     public async Task<ActionResult<SaleDto>> GetById(long id)
     {
         var sale = await _db.Sales.Include(s => s.Customer).Include(s => s.Cashier).Include(s => s.Details)

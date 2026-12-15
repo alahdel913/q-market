@@ -25,14 +25,26 @@ public class AuthController : ControllerBase
         _config = config;
     }
 
-    // POST: api/auth/login — دخول المدير/الكاشير/الموصل برقم الجوال وكلمة المرور
+    // POST: api/auth/login — دخول الموظفين باسم المستخدم أو رقم الجوال + كلمة المرور
     [HttpPost("login")]
     [AllowAnonymous]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest req)
     {
-        var user = await _db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Phone == req.Phone);
+        User? user;
+        if (!string.IsNullOrWhiteSpace(req.Username))
+        {
+            var uname = req.Username.Trim().ToLowerInvariant();
+            user = await _db.Users.Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Username != "" && u.Username.ToLower() == uname);
+        }
+        else
+        {
+            var loginCandidates = PhoneRules.Candidates(req.Phone ?? "");
+            user = await _db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => loginCandidates.Contains(u.Phone));
+        }
         if (user is null || !user.IsActive || !PasswordHasher.Verify(req.Password, user.PasswordHash))
-            return Unauthorized(new ApiError("رقم الجوال أو كلمة المرور غير صحيحة"));
+            return Unauthorized(new ApiError("اسم المستخدم أو كلمة المرور غير صحيحة"));
 
         int? customerId = await _db.Customers
             .Where(c => c.Phone == user.Phone)
@@ -40,18 +52,21 @@ public class AuthController : ControllerBase
             .FirstOrDefaultAsync();
 
         var token = _jwt.CreateToken(user, customerId);
-        return new LoginResponse(token, user.FullName, user.Role.Name, user.Id, customerId);
+        return new LoginResponse(token, user.FullName, user.Role.Name, user.Id, customerId,
+            Permissions: QMarket.Api.Services.Permissions.Parse(user.Permissions).ToList());
     }
 
     // POST: api/auth/request-otp — طلب رمز تحقق لرقم جوال (تسجيل زبون بالهاتف)
     [HttpPost("request-otp")]
     [AllowAnonymous]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<IActionResult> RequestOtp(RequestOtpRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Phone) || req.Phone.Length < 8)
-            return BadRequest(new ApiError("رقم الجوال غير صالح"));
+        var otpPhone = PhoneRules.NormalizeToLocal(req.Phone);
+        if (otpPhone is null)
+            return BadRequest(new ApiError(PhoneRules.InvalidMessage));
 
-        await _otp.RequestOtpAsync(req.Phone.Trim());
+        await _otp.RequestOtpAsync(otpPhone);
         var delivery = _otp.TestMode ? "test" : _otp.WhatsAppDelivery ? "whatsapp" : "none";
         var message = _otp.WhatsAppDelivery ? "تم إرسال رمز التحقق إلى واتساب"
             : _otp.TestMode ? "وضع الاختبار: استخدم الرمز التجريبي"
@@ -62,12 +77,14 @@ public class AuthController : ControllerBase
     // POST: api/auth/verify-otp — تحقق وإنشاء حساب الزبون إن لم يوجد ثم إصدار JWT
     [HttpPost("verify-otp")]
     [AllowAnonymous]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<ActionResult<LoginResponse>> VerifyOtp(VerifyOtpRequest req)
     {
-        if (!await _otp.VerifyOtpAsync(req.Phone.Trim(), req.Code.Trim()))
+        var phone = PhoneRules.NormalizeToLocal(req.Phone);
+        if (phone is null)
+            return BadRequest(new ApiError(PhoneRules.InvalidMessage));
+        if (!await _otp.VerifyOtpAsync(phone, req.Code.Trim()))
             return Unauthorized(new ApiError("رمز التحقق غير صحيح أو منتهي"));
-
-        var phone = req.Phone.Trim();
 
         var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Phone == phone);
         if (customer is null)
@@ -174,11 +191,12 @@ public class AuthController : ControllerBase
         var customerIdClaim = User.FindFirst("CustomerId")?.Value;
         if (customerIdClaim is null || !int.TryParse(customerIdClaim, out var customerId))
             return Forbid();
-        var phone = req.Phone.Trim();
-        if (phone.Length < 8 || phone.Length > 20 || !phone.All(c => char.IsDigit(c) || c == '+'))
-            return BadRequest(new ApiError("رقم الجوال غير صالح"));
+        var phone = PhoneRules.NormalizeToLocal(req.Phone);
+        if (phone is null)
+            return BadRequest(new ApiError(PhoneRules.InvalidMessage));
 
-        var conflict = await _db.Customers.AnyAsync(c => c.Phone == phone && c.Id != customerId);
+        var phoneCandidates = PhoneRules.Candidates(phone);
+        var conflict = await _db.Customers.AnyAsync(c => phoneCandidates.Contains(c.Phone) && c.Id != customerId);
         if (conflict) return Conflict(new ApiError("رقم الجوال مستخدم في حساب آخر"));
 
         var customer = await _db.Customers.FindAsync(customerId);

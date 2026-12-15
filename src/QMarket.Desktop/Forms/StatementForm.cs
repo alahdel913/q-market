@@ -70,14 +70,18 @@ public class StatementForm : Form
             y += 40;
             g.DrawString($"{_statement.Name} - {_statement.Phone ?? ""}", Theme.HeaderFont, Brushes.Black, left + width / 2f, y, sf);
             y += 40;
-            var sfR = new StringFormat { Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.DirectionRightToLeft };
-            g.DrawString("التاريخ | النوع | البيان | مدين | دائن", Theme.HeaderFont, Brushes.Black, left + width, y, sfR);
+            var sfR = new StringFormat { Alignment = StringAlignment.Near, FormatFlags = StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap };
+            void Line(string text, Font f)
+            {
+                var tw = g.MeasureString(text, f, int.MaxValue, sfR).Width;
+                g.DrawString(text, f, Brushes.Black, left + width - tw * 1.03f - 2f, y, sfR);
+            }
+            Line("التاريخ | النوع | البيان | مدين | دائن", Theme.HeaderFont);
             y += 28;
             foreach (var l in _statement.Lines)
             {
                 if (y > e.MarginBounds.Bottom - 100) { e.HasMorePages = true; return; }
-                g.DrawString($"{l.Date:yyyy-MM-dd} | {l.Type} | {l.Description} | {Theme.Money(l.Debit)} | {Theme.Money(l.Credit)}",
-                    Theme.SmallFont, Brushes.Black, left + width, y, sfR);
+                Line($"{l.Date:yyyy-MM-dd} | {l.Type} | {l.Description} | {Theme.Money(l.Debit)} | {Theme.Money(l.Credit)}", Theme.SmallFont);
                 y += 22;
             }
             y += 16;

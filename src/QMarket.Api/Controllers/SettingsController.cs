@@ -6,6 +6,8 @@ using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Hubs;
 
+using QMarket.Api.Security;
+
 namespace QMarket.Api.Controllers;
 
 [ApiController]

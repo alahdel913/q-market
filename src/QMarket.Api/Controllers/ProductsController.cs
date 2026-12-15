@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using QMarket.Api.Data;
 using QMarket.Api.DTOs;
 using QMarket.Api.Models;
+using QMarket.Api.Security;
 
 namespace QMarket.Api.Controllers;
 
@@ -13,44 +14,60 @@ public class ProductsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly QMarket.Api.Services.UserAccessService _access;
 
-    public ProductsController(AppDbContext db, IWebHostEnvironment env)
+    public ProductsController(AppDbContext db, IWebHostEnvironment env, QMarket.Api.Services.UserAccessService access)
     {
         _db = db;
         _env = env;
+        _access = access;
+    }
+
+    // سعر الشراء والتكاليف تظهر فقط لمن يملك صلاحية prices.purchase
+    private async Task<bool> CanViewPurchasePrice()
+    {
+        var idClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!int.TryParse(idClaim, out var uid)) return false;
+        var a = await _access.GetAsync(uid);
+        return a.Role == "Admin" || a.Permissions.Contains(QMarket.Api.Services.Permissions.PricesPurchase);
     }
 
     // ---------- مسارات الإدارة (تشمل سعر الشراء - سطح المكتب فقط) ----------
 
     [HttpGet]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsView)]
     public async Task<ActionResult<List<AdminProductDto>>> GetAll([FromQuery] string? q)
     {
         var query = _db.Products.Include(p => p.Category).Include(p => p.Images).AsQueryable();
         if (!string.IsNullOrWhiteSpace(q))
             query = query.Where(p => p.Name.Contains(q) || p.Barcode.Contains(q));
         var products = await query.OrderBy(p => p.Name).ToListAsync();
-        return products.Select(ToAdminDto).ToList();
+        var hideCost = !await CanViewPurchasePrice();
+        return products.Select(p => ToAdminDto(p, hideCost)).ToList();
     }
 
     [HttpGet("barcode/{code}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsView)]
     public async Task<ActionResult<AdminProductDto>> GetByBarcode(string code)
     {
         var p = await _db.Products.Include(x => x.Category).Include(x => x.Images)
             .FirstOrDefaultAsync(x => x.Barcode == code && x.IsActive);
         if (p is null) return NotFound(new ApiError("المنتج غير موجود"));
-        return ToAdminDto(p);
+        return ToAdminDto(p, !await CanViewPurchasePrice());
     }
 
     [HttpGet("search")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsView)]
     public async Task<ActionResult<List<AdminProductDto>>> Search([FromQuery] string q)
     {
         var products = await _db.Products.Include(p => p.Category).Include(p => p.Images)
             .Where(p => p.IsActive && (p.Name.Contains(q) || p.Barcode.Contains(q)))
             .OrderBy(p => p.Name).Take(50).ToListAsync();
-        return products.Select(ToAdminDto).ToList();
+        var hideCost = !await CanViewPurchasePrice();
+        return products.Select(p => ToAdminDto(p, hideCost)).ToList();
     }
 
     // ---------- مسارات الزبون/الموقع/التطبيق: بدون سعر الشراء إطلاقاً ----------
@@ -84,7 +101,8 @@ public class ProductsController : ControllerBase
     // ---------- إضافة/تعديل/حذف ----------
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsManage)]
     public async Task<ActionResult<AdminProductDto>> Create(ProductRequest req)
     {
         if (await _db.Products.AnyAsync(p => p.Barcode == req.Barcode))
@@ -111,7 +129,8 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsManage)]
     public async Task<ActionResult<AdminProductDto>> Update(int id, ProductRequest req)
     {
         var p = await _db.Products.Include(x => x.Category).Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id);
@@ -122,7 +141,8 @@ public class ProductsController : ControllerBase
         p.Name = req.Name.Trim();
         p.Barcode = req.Barcode.Trim();
         p.CategoryId = req.CategoryId;
-        p.PurchasePrice = req.PurchasePrice;
+        if (await CanViewPurchasePrice())
+            p.PurchasePrice = req.PurchasePrice;
         p.SalePrice = req.SalePrice;
         p.Quantity = req.Quantity;
         p.ExpiryDate = req.ExpiryDate;
@@ -147,7 +167,8 @@ public class ProductsController : ControllerBase
     // ---------- صور المنتجات ----------
 
     [HttpPost("{id:int}/image")]
-    [Authorize(Roles = "Admin,Cashier")]
+    [Authorize]
+    [RequirePermission(QMarket.Api.Services.Permissions.ProductsManage)]
     [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> UploadProductImage(int id, IFormFile file)
     {
@@ -197,9 +218,9 @@ public class ProductsController : ControllerBase
         return PhysicalFile(fullPath, mime);
     }
 
-    private static AdminProductDto ToAdminDto(Product p) =>
+    private static AdminProductDto ToAdminDto(Product p, bool hideCost = false) =>
         new(p.Id, p.Name, p.Barcode, p.CategoryId, p.Category?.Name,
-            p.PurchasePrice, p.SalePrice, p.Quantity, p.ExpiryDate, p.IsActive, MainImageUrl(p));
+            hideCost ? 0m : p.PurchasePrice, p.SalePrice, p.Quantity, p.ExpiryDate, p.IsActive, MainImageUrl(p));
 
     private static string? MainImageUrl(Product p) =>
         p.Images.OrderByDescending(i => i.IsMain).ThenByDescending(i => i.UploadedAt)

@@ -4,8 +4,37 @@
   "buildCommand": "next build",
   "outputDirectory": ".next",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "http://qmarket-api.runasp.net/api/:path*" },
-    { "source": "/hubs/:path*", "destination": "http://qmarket-api.runasp.net/hubs/:path*" },
-    { "source": "/uploads/:path*", "destination": "http://qmarket-api.runasp.net/uploads/:path*" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://qmarket-api.runasp.net/api/:path*"
+    },
+    {
+      "source": "/hubs/:path*",
+      "destination": "https://qmarket-api.runasp.net/hubs/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://qmarket-api.runasp.net/uploads/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/_next/static/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/uploads/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=86400"
+        }
+      ]
+    }
   ]
 }

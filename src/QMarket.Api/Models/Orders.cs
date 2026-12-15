@@ -12,7 +12,15 @@ public class Order
     public Customer Customer { get; set; } = null!;
     public DateTime OrderDate { get; set; }
     [MaxLength(20)] public string Status { get; set; } = "New";
-    [MaxLength(20)] public string PaymentMethod { get; set; } = "CashOnDelivery";
+    [MaxLength(20)] public string PaymentMethod { get; set; } = "CashOnDelivery"; // Prepaid / CashOnDelivery
+    [MaxLength(20)] public string? PaymentChannel { get; set; }                  // Cash / Transfer
+    public int? CollectionAccountId { get; set; }
+    [MaxLength(300)] public string? ReceiptImagePath { get; set; }
+    // Unpaid / PendingVerification / Verified / Rejected
+    [MaxLength(25)] public string PaymentStatus { get; set; } = "Unpaid";
+    public int? PaymentVerifiedByUserId { get; set; }   // من أكّد استلام الدفع فعليا
+    public DateTime? PaymentVerifiedAt { get; set; }     // ومتى
+    [MaxLength(300)] public string? PaymentNote { get; set; } // ملاحظة التحقق (مثلا سبب الرفض)
     [MaxLength(20)] public string FulfillmentType { get; set; } = "Delivery";
     public decimal SubTotal { get; set; }
     public decimal DeliveryPrice { get; set; }

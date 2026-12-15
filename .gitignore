@@ -18,3 +18,13 @@ key.properties
 local.properties
 appsettings.Production.json
 uploads/
+
+.vercel/
+.flutter-plugins*
+*.iml
+Generated.xcconfig
+flutter_export_environment.sh
+ephemeral/
+App_Data/
+*.sqlite3
+*.apk

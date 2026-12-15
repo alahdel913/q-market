@@ -29,7 +29,7 @@ public class MainForm : Form
         };
         var userLbl = new Label
         {
-            Text = $"{Session.FullName} ({(Session.IsAdmin ? "مدير" : "كاشير")})",
+            Text = $"{Session.FullName} ({Session.RoleAr})",
             Font = Theme.BodyFont,
             ForeColor = Theme.White,
             AutoSize = true,
@@ -72,21 +72,22 @@ public class MainForm : Form
         Controls.Add(top);
         Controls.Add(_syncStatus);
 
+        // القوائم تُعرض حسب صلاحيات الموظف الممنوحة من المدير (والخادم يتحقق منها أيضاً)
         AddNav(nav, "الرئيسية", () => ShowDashboard(), Theme.Gold);
-        AddNav(nav, "نقطة البيع POS", () => ShowForm(new PosForm()));
-        AddNav(nav, "المنتجات والفئات", () => ShowForm(new ProductsForm()));
-        AddNav(nav, "المخزون", () => ShowForm(new InventoryForm()));
-        AddNav(nav, "المشتريات والموردون", () => ShowForm(new PurchasesForm()));
-        AddNav(nav, "العملاء", () => ShowForm(new CustomersForm()));
-        AddNav(nav, "المرتجعات", () => ShowForm(new ReturnsForm()));
-        AddNav(nav, "المصروفات", () => ShowForm(new ExpensesForm()));
-        AddNav(nav, "التقارير", () => ShowForm(new ReportsForm()));
-        AddNav(nav, "إدارة العروض", () => ShowForm(new OffersForm()));
-        if (Session.IsAdmin)
-        {
-            AddNav(nav, "المستخدمون والصلاحيات", () => ShowForm(new UsersForm()));
-        }
-        AddNav(nav, "الإعدادات", () => ShowForm(new SettingsForm()));
+        if (Session.Has("pos.sell")) AddNav(nav, "نقطة البيع POS", () => ShowForm(new PosForm()));
+        if (Session.Has("pos.sell")) AddNav(nav, "الفواتير المعلقة", () => ShowForm(new PendingInvoicesForm()));
+        if (Session.Has("products.view")) AddNav(nav, "المنتجات والفئات", () => ShowForm(new ProductsForm()));
+        if (Session.Has("inventory.manage")) AddNav(nav, "المخزون", () => ShowForm(new InventoryForm()));
+        if (Session.Has("purchases.manage")) AddNav(nav, "المشتريات والموردون", () => ShowForm(new PurchasesForm()));
+        if (Session.Has("customers.manage")) AddNav(nav, "العملاء", () => ShowForm(new CustomersForm()));
+        if (Session.Has("returns.manage")) AddNav(nav, "المرتجعات", () => ShowForm(new ReturnsForm()));
+        if (Session.Has("expenses.manage")) AddNav(nav, "المصروفات", () => ShowForm(new ExpensesForm()));
+        if (Session.Has("reports.view")) AddNav(nav, "التقارير", () => ShowForm(new ReportsForm()));
+        if (Session.Has("offers.manage")) AddNav(nav, "إدارة العروض", () => ShowForm(new OffersForm()));
+        if (Session.Has("users.manage")) AddNav(nav, "المستخدمون والصلاحيات", () => ShowForm(new UsersForm()));
+        if (Session.Has("payments.verify")) AddNav(nav, "مراجعة المدفوعات", () => ShowForm(new PaymentsReviewForm()), Theme.Gold);
+        if (Session.IsAdmin) AddNav(nav, "حسابات الاستلام", () => ShowForm(new CollectionAccountsForm()));
+        if (Session.Has("settings.manage")) AddNav(nav, "الإعدادات", () => ShowForm(new SettingsForm()));
         AddNav(nav, "تسجيل الخروج", Logout, Theme.Danger);
 
         _sync.StatusChanged += msg =>

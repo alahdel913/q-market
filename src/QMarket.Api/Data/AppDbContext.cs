@@ -35,6 +35,7 @@ public class AppDbContext : DbContext
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<OrderRating> OrderRatings => Set<OrderRating>();
     public DbSet<DeliveryTrackingPoint> DeliveryTracking => Set<DeliveryTrackingPoint>();
+    public DbSet<CollectionAccount> CollectionAccounts => Set<CollectionAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

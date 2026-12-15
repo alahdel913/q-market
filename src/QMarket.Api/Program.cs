@@ -2,8 +2,10 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 using QMarket.Api.Data;
 using QMarket.Api.Hubs;
+using QMarket.Api.Security;
 using QMarket.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,6 +32,23 @@ builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<WhatsAppOtpSender>();
 builder.Services.AddScoped<IOtpService, OtpService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<UserAccessService>();
+
+// حد محاولات الدخول ورموز التحقق: 10 محاولات كل 15 دقيقة لكل عنوان IP
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0
+            }));
+});
 
 // ---------- JWT ----------
 var jwtKey = builder.Configuration["Jwt:Key"]!;
@@ -57,6 +76,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
                     context.Token = accessToken;
                 return Task.CompletedTask;
+            },
+            // فحص حي لكل طلب: الحساب موجود ومفعّل ونسخة الأمان تطابق التوكن (إلغاء الجلسات خلال ~45 ثانية)
+            OnTokenValidated = async context =>
+            {
+                var idClaim = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!int.TryParse(idClaim, out var userId))
+                {
+                    context.Fail("جلسة غير صالحة");
+                    return;
+                }
+                var access = await context.HttpContext.RequestServices
+                    .GetRequiredService<UserAccessService>().GetAsync(userId);
+                var tokenVersion = context.Principal?.FindFirst("secver")?.Value;
+                if (!access.Found || !access.IsActive
+                    || tokenVersion != access.SecurityVersion.ToString())
+                {
+                    context.Fail("الجلسة ملغاة — سجل الدخول من جديد");
+                }
             }
         };
     });
@@ -144,11 +181,12 @@ app.UseSwaggerUI(c =>
 
 app.UseCors("AllowClients");
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapHub<NotificationHub>("/hubs/notifications").RequireAuthorization();
 app.MapGet("/", () => Results.Ok(new { name = "Q Market API", arabicName = "كيو ماركت", status = "running" }));
 
 app.Run();
